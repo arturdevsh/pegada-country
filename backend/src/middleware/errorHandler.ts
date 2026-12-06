@@ -35,6 +35,12 @@ export function errorHandler(
     }
   }
 
+  // Token CSRF ausente ou inválido (csrf-csrf) -> 403, não 500
+  if ((err as { code?: string })?.code === 'EBADCSRFTOKEN') {
+    res.status(403).json({ status: 'error', message: 'Token CSRF inválido ou ausente.' });
+    return;
+  }
+
   // Unknown / programming errors
   console.error('[ErrorHandler]', err);
   res.status(500).json({

@@ -52,7 +52,8 @@ export const paymentService = {
           token: cardData.cardToken,
           installments: cardData.installments,
           payment_method_id: cardData.paymentMethodId,
-          issuer_id: cardData.issuerId,
+          // A API do Mercado Pago espera issuer_id numérico
+          issuer_id: cardData.issuerId ? Number(cardData.issuerId) : undefined,
           payer: { email: cardData.holderEmail },
           external_reference: order.id,
           notification_url: config.MP_NOTIFICATION_URL,

@@ -6,7 +6,6 @@ import productRoutes from './product.routes';
 import categoryRoutes from './category.routes';
 import orderRoutes from './order.routes';
 import addressRoutes from './address.routes';
-import webhookRoutes from './webhook.routes';
 import adminProductRoutes from './admin/product.routes';
 import adminOrderRoutes from './admin/order.routes';
 import adminCategoryRoutes from './admin/category.routes';
@@ -27,7 +26,6 @@ router.use('/admin/products', authenticate, requireRole('ADMIN'), adminProductRo
 router.use('/admin/orders', authenticate, requireRole('ADMIN'), adminOrderRoutes);
 router.use('/admin/categories', authenticate, requireRole('ADMIN'), adminCategoryRoutes);
 
-// Webhooks (raw body — applied per-route)
-router.use('/webhooks', webhookRoutes);
+// Webhooks: montados direto em app.ts, antes da proteção CSRF
 
 export default router;
