@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { OrderStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { orderRepository } from '../repositories/order.repository';
@@ -8,7 +7,6 @@ import { paymentService } from './payment.service';
 import { AppError } from '../utils/AppError';
 import { parsePagination, buildPaginatedResponse } from '../utils/pagination';
 import { CreateOrderInput } from '../validators/order.validators';
-import { config } from '../config/env';
 
 export const orderService = {
   async createOrder(userId: string, data: CreateOrderInput, userEmail: string, userName: string) {
@@ -97,25 +95,11 @@ export const orderService = {
     return { ...order, paymentData: paymentResult };
   },
 
-  async handleWebhook(rawBody: Buffer, signature: string) {
-    // Validate Mercado Pago HMAC-SHA256 signature
-    const expectedSig = crypto
-      .createHmac('sha256', config.MP_WEBHOOK_SECRET)
-      .update(rawBody)
-      .digest('hex');
+  async handleWebhook(type: string | undefined, mpPaymentId: string | undefined) {
+    // A assinatura já foi validada no controller (utils/mpSignature.ts)
+    if (type !== 'payment' || !mpPaymentId) return;
 
-    if (signature !== expectedSig) {
-      throw new AppError(401, 'Assinatura do webhook inválida');
-    }
-
-    const payload = JSON.parse(rawBody.toString());
-
-    // MP sends different event types; we care about payment events
-    if (payload.type !== 'payment') return;
-
-    const mpPaymentId = String(payload.data?.id);
-    if (!mpPaymentId) return;
-
+    // Nunca confia só na notificação: consulta o status real na API do Mercado Pago
     const payment = await paymentService.getPayment(mpPaymentId);
     const externalRef = payment.external_reference;
     if (!externalRef) return;
@@ -125,21 +109,29 @@ export const orderService = {
 
     if (payment.status === 'approved') {
       await prisma.$transaction(async (tx) => {
-        // Decrement stock for each item (business rule #1)
+        // IDEMPOTÊNCIA: o Mercado Pago pode mandar a mesma notificação várias vezes.
+        // Só muda PENDING -> PAID uma vez; se o pedido já foi processado, count = 0
+        // e o estoque NÃO é baixado de novo. Fazer isso num UPDATE condicional
+        // (e não num "if" antes) protege também contra duas notificações simultâneas.
+        const { count } = await tx.order.updateMany({
+          where: { id: order.id, status: OrderStatus.PENDING },
+          data: { status: OrderStatus.PAID, mpPaymentId },
+        });
+        if (count === 0) return;
+
+        // Baixa o estoque de cada item (regra de negócio #1)
         for (const item of order.items) {
           if (item.variantId) {
             await productRepository.decrementStock(item.variantId, item.quantity, tx);
           }
         }
-        await orderRepository.updateStatus(
-          order.id,
-          OrderStatus.PAID,
-          { mpPaymentId },
-          tx,
-        );
       });
     } else if (payment.status === 'rejected' || payment.status === 'cancelled') {
-      await orderRepository.updateStatus(order.id, OrderStatus.CANCELLED, { mpPaymentId });
+      // Só cancela pedidos ainda pendentes (não desfaz um pedido já pago)
+      await prisma.order.updateMany({
+        where: { id: order.id, status: OrderStatus.PENDING },
+        data: { status: OrderStatus.CANCELLED, mpPaymentId },
+      });
     }
   },
 

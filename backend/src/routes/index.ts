@@ -27,7 +27,7 @@ router.use('/admin/products', authenticate, requireRole('ADMIN'), adminProductRo
 router.use('/admin/orders', authenticate, requireRole('ADMIN'), adminOrderRoutes);
 router.use('/admin/categories', authenticate, requireRole('ADMIN'), adminCategoryRoutes);
 
-// Webhooks (raw body — applied per-route)
+// Webhooks (sem auth: validados pela assinatura do Mercado Pago)
 router.use('/webhooks', webhookRoutes);
 
 export default router;

@@ -29,7 +29,7 @@ app.use(generalRateLimiter);
 // Cookie parser (needed for refresh token and CSRF cookies)
 app.use(cookieParser());
 
-// Body parsers — webhook route uses express.raw() applied at route level
+// Body parsers
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
