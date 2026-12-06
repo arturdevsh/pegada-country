@@ -15,7 +15,7 @@ export function validate(schema: ZodSchema, target: Target = 'body') {
       return next(new AppError(422, 'Dados inválidos', details));
     }
     // Replace with validated/coerced data
-    (req as Record<string, unknown>)[target] = result.data;
+    (req as unknown as Record<string, unknown>)[target] = result.data;
     next();
   };
 }
